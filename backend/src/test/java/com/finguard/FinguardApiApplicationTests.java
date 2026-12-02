@@ -110,6 +110,7 @@ class FinguardApiApplicationTests {
         jobs.complete(retry, extractor.extract(retry.filePath()));
         var newIds = jdbc.queryForList("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id);
         assertThat(newIds).hasSize(expected.size()).doesNotContainAnyElementsOf(oldIds);
+        assertThat(documentRepository.findById(id).orElseThrow().getChunkingVersion()).isEqualTo(contextChunker.version());
         assertThat(jdbc.queryForList("SELECT content FROM document_chunks WHERE document_id=? ORDER BY chunk_index", String.class, id))
                 .containsExactlyElementsOf(expected);
         mvc.perform(get("/api/admin/documents/"+id+"/index-status").param("model","model-a").with(auth))
@@ -245,6 +246,34 @@ class FinguardApiApplicationTests {
     private long addIndexChunk(long doc, int number, String text) {
         return jdbc.queryForObject("INSERT INTO document_chunks(document_id,chunk_index,content,created_at) VALUES (?,?,?,now()) RETURNING chunk_id",
                 Long.class, doc, number, text);
+    }
+    @Test void legacyChunkWriterResetsNewProvenanceLabel() {
+        long doc = indexFixture();
+        jdbc.update("UPDATE documents SET chunking_version=? WHERE document_id=?", contextChunker.version(), doc);
+        addIndexChunk(doc, 0, "legacy output");
+        assertThat(jdbc.queryForObject("SELECT chunking_version FROM documents WHERE document_id=?", String.class, doc))
+                .isEqualTo("legacy-v1");
+    }
+
+    @Test void oversizedRetryKeepsCompletedChunksVectorsAndVersion() throws Exception {
+        var upload = documents.createDocument(new MockMultipartFile("file", "guide.txt", "text/plain",
+                "original".getBytes()), request(), "127.0.0.1");
+        jobs.complete(jobs.claim().orElseThrow(), "original");
+        long id = upload.getDocumentId();
+        long oldChunk = jdbc.queryForObject("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id);
+        addVector(oldChunk, "model-a");
+        documents.retry(id);
+        assertThat(documentRepository.findById(id).orElseThrow().getStatus()).isEqualTo(com.finguard.document.domain.DocumentStatus.COMPLETED);
+        var retry = jobs.claim().orElseThrow();
+        assertThatThrownBy(() -> jobs.complete(retry, "x".repeat(1_500_000)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("CHUNK_LIMIT_EXCEEDED");
+        jobs.fail(retry, "CHUNK_LIMIT_EXCEEDED");
+        assertThat(jobRepository.findById(retry.jobId()).orElseThrow().getStatus()).isEqualTo(ProcessingJob.Status.FAILED);
+        assertThat(documentRepository.findById(id).orElseThrow().getStatus()).isEqualTo(com.finguard.document.domain.DocumentStatus.COMPLETED);
+        assertThat(documentRepository.findById(id).orElseThrow().getChunkingVersion()).isEqualTo(contextChunker.version());
+        assertThat(jdbc.queryForObject("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id)).isEqualTo(oldChunk);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM document_embeddings WHERE chunk_id=?", Long.class, oldChunk)).isEqualTo(1);
+        assertThat(indexStatus.get(id, "model-a").status().name()).isEqualTo("INDEXED");
     }
     private void addVector(long chunk, String model) {
         String vector = "[1," + "0,".repeat(766) + "0]";

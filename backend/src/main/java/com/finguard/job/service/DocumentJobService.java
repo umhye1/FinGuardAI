@@ -28,7 +28,8 @@ public class DocumentJobService {
         if (jobs.existsByDocumentIdAndStatusIn(documentId, List.of(ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING))) {
             throw new ConflictException("이미 처리 중인 문서입니다.");
         }
-        document.updateStatus(DocumentStatus.PROCESSING);
+        // Keep a completed generation available until its replacement succeeds.
+        if (document.getStatus() != DocumentStatus.COMPLETED) document.updateStatus(DocumentStatus.PROCESSING);
         return jobs.save(new ProcessingJob(documentId, ownerId)).getJobId();
     }
 
@@ -48,11 +49,14 @@ public class DocumentJobService {
         ProcessingJob job = jobs.findLocked(work.jobId()).orElseThrow();
         if (!job.ownsLease(work.leaseToken())) return;
         if (text == null || text.isBlank()) throw new IllegalArgumentException("EMPTY_TEXT");
+        var replacement = chunkService.prepareChunks(doc, text);
         chunks.deleteByDocument(doc);
         chunks.flush();
-        int count = chunkService.createChunks(doc, text);
+        int count = chunkService.createChunks(replacement);
         doc.recordChunkingVersion(chunkService.chunkingVersion());
         doc.completeProcessing(count);
+        // Force a write even when a retry keeps the same version and chunk count.
+        documents.updateChunkingVersion(doc.getDocumentId(), chunkService.chunkingVersion());
         job.complete();
     }
 
@@ -62,6 +66,6 @@ public class DocumentJobService {
         ProcessingJob job = jobs.findLocked(work.jobId()).orElseThrow();
         if (!job.ownsLease(work.leaseToken())) return;
         job.fail(code);
-        doc.failProcessing();
+        if (doc.getStatus() != DocumentStatus.COMPLETED) doc.failProcessing();
     }
 }

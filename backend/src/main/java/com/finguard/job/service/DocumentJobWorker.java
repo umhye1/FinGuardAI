@@ -24,7 +24,8 @@ public class DocumentJobWorker {
                 jobs.complete(work, text);
             } catch (Exception e) {
                 log.warn("Document processing failed: jobId={}, cause={}", work.jobId(), e.getClass().getSimpleName());
-                jobs.fail(work, "DOCUMENT_PROCESSING_FAILED");
+                jobs.fail(work, e instanceof IllegalArgumentException && "CHUNK_LIMIT_EXCEEDED".equals(e.getMessage())
+                        ? "CHUNK_LIMIT_EXCEEDED" : "DOCUMENT_PROCESSING_FAILED");
             }
         });
     }

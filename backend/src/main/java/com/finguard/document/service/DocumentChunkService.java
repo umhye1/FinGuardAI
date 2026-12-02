@@ -21,12 +21,14 @@ public class DocumentChunkService {
     private final ContextChunker chunker;
     private final DocumentChunkRepository documentChunkRepository;
 
-    @Transactional
-    public int createChunks(Document document, String text) {
-        if(text == null || text.isBlank()){
-            return 0;
-        }
+    public List<DocumentChunk> prepareChunks(Document document, String text) {
         List<DocumentChunk> chunks = splitText(document, text);
+        if (chunks.size() > 2000) throw new IllegalArgumentException("CHUNK_LIMIT_EXCEEDED");
+        return chunks;
+    }
+
+    @Transactional
+    public int createChunks(List<DocumentChunk> chunks) {
         documentChunkRepository.saveAll(chunks);
         return chunks.size();
     }
