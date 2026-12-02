@@ -96,3 +96,9 @@ docker compose --env-file infra/.env -f infra/compose.yml exec ai finguard-index
 운영용 별도 구성은 `infra/production/compose.yml`, 실행은 `infra/production/deploy.sh`를 사용한다.
 비용·DNS·모델·비밀값 준비, 다운타임과 복구 절차는 `docs/deployment/first-server.md`를 먼저 읽는다.
 배포 구성이 존재하는 것과 실제 AWS 배포 완료는 구분한다.
+
+## 문맥 청킹과 CI
+
+파일 업로드의 문단 경계·오버랩과 기존 문서 전환은 [청킹 안내](ai/context-chunking.md),
+현재 검색 공식과 검증 범위는 [구현 대조](ai/retrieval-implementation-audit.md),
+검증과 GHCR 발행 조건은 [CI·이미지 발행](deployment/ci-image-delivery.md)을 참고한다.
