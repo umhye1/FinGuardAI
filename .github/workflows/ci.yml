@@ -1,0 +1,138 @@
+name: CI and image delivery
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: All backend unit, API and Testcontainers tests plus chunking experiment
+        working-directory: backend
+        run: ./gradlew test bootJar chunkingBenchmark --no-daemon
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-reports
+          path: |
+            backend/build/reports/tests
+            backend/build/test-results
+            backend/build/reports/chunking
+          retention-days: 14
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: frontend-failure-reports
+          path: frontend/test-results
+          retention-days: 7
+  ai:
+    uses: ./.github/workflows/ai-offline-evaluation.yml
+  encoder:
+    uses: ./.github/workflows/encoder-training-smoke.yml
+  configuration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      POSTGRES_PASSWORD: validation-only
+      JWT_SECRET: validation-only-not-for-runtime-32
+      AI_SERVICE_TOKEN: validation-only-not-for-runtime-32
+      SITE_DOMAIN: example.invalid
+      MODEL_DIR: /tmp/models
+      RELEASE_SHA: validation
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test .github/scripts/convention.test.cjs
+      - run: python3 -m unittest discover -s infra/ops -p 'test_*.py' -v
+      - run: python3 -m unittest discover -s infra/production/tests -v
+      - run: docker compose -f infra/compose.yml -f infra/compose.ops.yml config --quiet
+      - run: docker compose -f infra/production/compose.yml config --quiet
+      - name: Validate CodeRabbit configuration using official schema
+        run: |
+          python3 -m pip install 'pyyaml==6.0.2' 'jsonschema==4.23.0'
+          curl -L --fail --retry 3 https://coderabbit.ai/integrations/schema.v2.json -o /tmp/coderabbit-schema.json
+          python3 -c "import json,yaml,jsonschema; jsonschema.validate(yaml.safe_load(open('.coderabbit.yaml')),json.load(open('/tmp/coderabbit-schema.json')))"
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated stack and synthetic model without provider credentials
+        run: python3 infra/ops/lab.py prepare
+      - name: Real frontend-proxy, auth, DB and local AI smoke plus recovery
+        run: python3 infra/ops/lab.py run --runs 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compose-smoke-results
+          path: infra/.ops-lab/result-*.json
+          retention-days: 14
+      - name: Shut down isolated stack (keep volumes)
+        if: always()
+        run: python3 infra/ops/lab.py down
+  images:
+    # Only trusted, fully tested main commits may publish. PRs never receive package write access.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [backend, frontend, ai, encoder, configuration, compose-smoke]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [backend, frontend, ai]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Lowercase registry path
+        id: registry
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "repository=${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ steps.registry.outputs.repository }}/${{ matrix.service }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}

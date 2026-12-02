@@ -1,11 +1,7 @@
 name: AI offline evaluation
 
 on:
-  pull_request:
-    paths: ['ai/**', 'backend/src/main/resources/db/migration/**', '.github/workflows/ai-offline-evaluation.yml']
-  push:
-    branches: ['main', 'dev', 'feat/**', 'fix/**']
-    paths: ['ai/**', 'backend/src/main/resources/db/migration/**', '.github/workflows/ai-offline-evaluation.yml']
+  workflow_call:
   workflow_dispatch:
 
 permissions:
