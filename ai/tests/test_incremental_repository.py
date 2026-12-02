@@ -229,3 +229,29 @@ def test_zero_call_publish_still_checks_metadata_snapshot(repository, monkeypatc
         index_document(repository, provider, doc, PROFILE)
     assert provider.calls == 0
     assert active(repository, doc) == before
+
+
+def test_document_chunking_version_invalidates_reuse_even_when_body_matches(repository):
+    doc = populate(repository, 2)
+    index_document(repository, DeterministicProvider(), doc, PROFILE)
+    before = active(repository, doc)
+    with repository.pool.connection() as conn:
+        conn.execute("UPDATE documents SET chunking_version='boundary-v2-cp-800-o120' WHERE document_id=%s", (doc,))
+    result = index_document(repository, DeterministicProvider(), doc, PROFILE)
+    assert result['cachedChunks'] == 0
+    assert result['embeddedInputs'] == 2
+    assert result['profile']['chunking_version'] == 'boundary-v2-cp-800-o120'
+    assert active(repository, doc) == before
+    assert index_document(repository, DeterministicProvider(), doc, PROFILE)['providerCalls'] == 0
+
+
+def test_concurrent_chunking_version_change_blocks_publish(repository):
+    doc = populate(repository, 1)
+
+    def mutate():
+        with repository.pool.connection() as conn:
+            conn.execute("UPDATE documents SET chunking_version='new-version' WHERE document_id=%s", (doc,))
+
+    with pytest.raises(StaleDocument):
+        index_document(repository, DeterministicProvider(action=mutate), doc, PROFILE)
+    assert not active(repository, doc)

@@ -96,7 +96,7 @@ def evaluation_repository(settings, migrations):
         ).fetchone()
         if not extension or extension[0] != "public":
             raise ServiceUnavailable("PUBLIC_PGVECTOR_REQUIRED")
-        migration_files = sorted(Path(migrations).glob("V*__*.sql"))
+        migration_files = sorted(Path(migrations).glob("V*__*.sql"), key=lambda p: int(p.name.split("__")[0][1:]))
         if not migration_files:
             raise ServiceUnavailable("MIGRATION_FILES_REQUIRED")
         admin.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))

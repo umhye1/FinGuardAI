@@ -4,7 +4,7 @@ import hashlib
 import json
 import math
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from finguard_ai.config import load_settings
 from finguard_ai.errors import StaleDocument
@@ -21,10 +21,15 @@ class EmbeddingProfile:
     dimensions: int = 768
     task: str = "RETRIEVAL_DOCUMENT"
     implementation: str = "mask-v1-l2norm-v1"
+    chunking_version: str = "legacy-v1"
 
     @property
     def key(self):
-        return hashlib.sha256(json.dumps(asdict(self), sort_keys=True).encode()).hexdigest()
+        values = asdict(self)
+        # Keep existing legacy cache keys valid until a document is explicitly reprocessed.
+        if self.chunking_version == "legacy-v1":
+            values.pop("chunking_version")
+        return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
     @classmethod
     def from_settings(cls, settings):
@@ -55,6 +60,10 @@ def index_document(repository, provider, document_id: int, profile: EmbeddingPro
         raise StaleDocument("Document has no completed chunks")
     if len(chunks) > 2000:
         raise ValueError("Document exceeds 2000 chunks; split it before indexing")
+    versions = {c.chunking_version for c in chunks}
+    if len(versions) != 1:
+        raise StaleDocument("Mixed chunking versions")
+    profile = replace(profile, chunking_version=versions.pop())
     # Preserve original order, deduplicate identical content only in incremental mode.
     unique = {c.content_hash: c for c in chunks}
     cached = {} if force else repository.cached_embeddings(document_id, profile.key, list(unique))

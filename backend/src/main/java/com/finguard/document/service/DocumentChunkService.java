@@ -18,7 +18,7 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class DocumentChunkService {
 
-    private final int CHUNK_SIZE = 800;
+    private final ContextChunker chunker;
     private final DocumentChunkRepository documentChunkRepository;
 
     @Transactional
@@ -34,32 +34,15 @@ public class DocumentChunkService {
     private List<DocumentChunk> splitText(Document document, String text) {
         List<DocumentChunk> chunks = new ArrayList<>();
 
-        String nomalizedText = nomalizeText(text);
-
         int chunkIndex = 0;
-
-        for (int start = 0; start < nomalizedText.length(); start += CHUNK_SIZE ) {
-            int end = Math.min(start + CHUNK_SIZE, nomalizedText.length());
-
-            String content = nomalizedText.substring(start, end);
-
-            DocumentChunk chunk = DocumentChunk.builder()
-                    .document(document)
-                    .chunkIndex(chunkIndex)
-                    .content(content)
-                    .build();
-
-            chunks.add(chunk);
-            chunkIndex++;
+        for (ContextChunker.Span span : chunker.split(text)) {
+            chunks.add(DocumentChunk.builder().document(document)
+                    .chunkIndex(chunkIndex++).content(span.content()).build());
         }
         return chunks;
     }
 
-    private String nomalizeText(String text) {
-        return text
-                .replaceAll("\\s+"," ")
-                .trim();
-    }
+    public String chunkingVersion() { return chunker.version(); }
 
     public List<DocumentChunkSearchResponse> searchChunks(String keyword) {
         if(keyword == null || keyword.isBlank()){

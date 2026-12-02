@@ -29,7 +29,8 @@ def repository():
         conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
         conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(schema)))
         root = Path(__file__).parents[2]
-        for path in sorted((root / "backend/src/main/resources/db/migration").glob("V*__*.sql")):
+        for path in sorted((root / "backend/src/main/resources/db/migration").glob("V*__*.sql"),
+                           key=lambda p: int(p.name.split("__")[0][1:])):
             conn.execute(path.read_text())
     pool = ConnectionPool(
         url,
