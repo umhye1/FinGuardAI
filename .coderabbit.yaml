@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - main
+      - dev
+  path_filters:
+    - '!**/package-lock.json'
+    - '!docs/evidence/**/*.json'
+    - '!docs/operations/results/**'
+  path_instructions:
+    - path: 'backend/**'
+      instructions: >-
+        Verify authorization, transaction/lease boundaries, Flyway compatibility,
+        Unicode-safe chunking, coverage without gaps, bounded overlap and deterministic reprocessing.
+        Require API and real PostgreSQL integration tests for behavior changes.
+    - path: 'ai/**'
+      instructions: >-
+        Verify provider-call isolation, embedding profile and chunking-version provenance,
+        atomic publication, stale snapshot rejection and current evidence policy checks.
+        Never suggest paid provider calls in offline tests. Distinguish synthetic metrics from model quality.
+    - path: '.github/workflows/**'
+      instructions: >-
+        Check least privilege, untrusted PR handling, test gates before package publication,
+        immutable commit tags and no deployment or secret exposure in pull_request workflows.
+chat:
+  auto_reply: true

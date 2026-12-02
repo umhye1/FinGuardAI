@@ -17,6 +17,7 @@ public class DocumentDetailResponse {
     private String filePath;
     private DocumentStatus status;
     private int chunkCount;
+    private String chunkingVersion;
     private Long uploadedBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -30,6 +31,7 @@ public class DocumentDetailResponse {
                 .filePath(document.getFilePath())
                 .status(document.getStatus())
                 .chunkCount(document.getChunkCount())
+                .chunkingVersion(document.getChunkingVersion())
                 .uploadedBy(
                         document.getUploadedBy() != null
                                 ? document.getUploadedBy().getUserId()

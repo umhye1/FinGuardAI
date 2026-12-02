@@ -1,7 +1,8 @@
 name: Encoder training smoke
 on:
-  pull_request:
-    paths: ['ai/src/finguard_ai/encoder*', 'ai/src/finguard_ai/benchmark_data.py', 'ai/tests/test_encoder*', 'ai/requirements-encoder.txt', '.github/workflows/encoder-training-smoke.yml']
+  workflow_call:
+  workflow_dispatch:
+
 permissions:
   contents: read
 jobs:

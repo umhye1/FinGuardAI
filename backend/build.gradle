@@ -52,3 +52,11 @@ tasks.register('migrateDatabase', JavaExec) {
     mainClass = 'com.finguard.tools.DatabaseMigrationTool'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
 }
+
+// Uses the production splitter and deterministic synthetic fixtures; no provider calls.
+tasks.register('chunkingBenchmark', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.finguard.document.service.ChunkingBenchmark'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+}

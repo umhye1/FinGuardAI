@@ -1,0 +1,62 @@
+{
+  "synthetic" : true,
+  "externalProviderCalls" : 0,
+  "fixtureSha256" : "dc5c7528022941b2d52c9c8fc896aeb040500f8dcb535f723e6eee26fa91681b",
+  "limitation" : "Synthetic boundary stress and substring top-3; no pgvector/model quality or timing claim",
+  "results" : [ {
+    "strategy" : "legacy-fixed-utf16",
+    "size" : 800,
+    "overlap" : 0,
+    "cases" : 78,
+    "completeEvidenceContained" : 65,
+    "lexicalTop3CompleteEvidence" : 65,
+    "chunks" : 216,
+    "inputCodePoints" : 142428,
+    "normalizedCodePoints" : 142428,
+    "overlapCodePoints" : 0
+  }, {
+    "strategy" : "boundary-v2-codepoints",
+    "size" : 400,
+    "overlap" : 0,
+    "cases" : 78,
+    "completeEvidenceContained" : 69,
+    "lexicalTop3CompleteEvidence" : 69,
+    "chunks" : 416,
+    "inputCodePoints" : 146133,
+    "normalizedCodePoints" : 146133,
+    "overlapCodePoints" : 0
+  }, {
+    "strategy" : "boundary-v2-codepoints",
+    "size" : 400,
+    "overlap" : 60,
+    "cases" : 78,
+    "completeEvidenceContained" : 67,
+    "lexicalTop3CompleteEvidence" : 67,
+    "chunks" : 474,
+    "inputCodePoints" : 169851,
+    "normalizedCodePoints" : 146133,
+    "overlapCodePoints" : 23718
+  }, {
+    "strategy" : "boundary-v2-codepoints",
+    "size" : 800,
+    "overlap" : 0,
+    "cases" : 78,
+    "completeEvidenceContained" : 78,
+    "lexicalTop3CompleteEvidence" : 78,
+    "chunks" : 231,
+    "inputCodePoints" : 146133,
+    "normalizedCodePoints" : 146133,
+    "overlapCodePoints" : 0
+  }, {
+    "strategy" : "boundary-v2-codepoints",
+    "size" : 800,
+    "overlap" : 120,
+    "cases" : 78,
+    "completeEvidenceContained" : 78,
+    "lexicalTop3CompleteEvidence" : 78,
+    "chunks" : 244,
+    "inputCodePoints" : 165410,
+    "normalizedCodePoints" : 146133,
+    "overlapCodePoints" : 19277
+  } ]
+}

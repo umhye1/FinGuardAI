@@ -51,6 +51,7 @@ public class DocumentJobService {
         chunks.deleteByDocument(doc);
         chunks.flush();
         int count = chunkService.createChunks(doc, text);
+        doc.recordChunkingVersion(chunkService.chunkingVersion());
         doc.completeProcessing(count);
         job.complete();
     }

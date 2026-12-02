@@ -180,3 +180,13 @@ def test_cli_dry_run_never_constructs_provider(monkeypatch, capsys):
     assert result['plannedEmbeddingInputs'] == 1
     assert result['providerCalls'] == 0
     assert not result['published']
+
+
+def test_legacy_profile_key_is_backward_compatible():
+    import hashlib
+    import json
+    from dataclasses import asdict
+
+    original = asdict(PROFILE)
+    original.pop('chunking_version')
+    assert PROFILE.key == hashlib.sha256(json.dumps(original, sort_keys=True).encode()).hexdigest()

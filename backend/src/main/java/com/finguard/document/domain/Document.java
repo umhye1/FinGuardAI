@@ -68,6 +68,12 @@ public class Document {
     private int chunkCount;
 
 
+    @Builder.Default
+    @Column(name = "chunking_version", nullable = false, length = 100)
+    private String chunkingVersion = "legacy-v1";
+
+    public void recordChunkingVersion(String version) { this.chunkingVersion = version; }
+
     public void updateStatus(DocumentStatus status) {
         this.status = status;
     }

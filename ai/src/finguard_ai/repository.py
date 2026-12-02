@@ -16,6 +16,7 @@ class Chunk:
     content: str
     score: float = 0
     metadata: dict = field(default_factory=dict)
+    chunking_version: str = "legacy-v1"
 
     @property
     def content_hash(self):
@@ -34,7 +35,7 @@ class CorpusRepository:
         with self.pool.connection() as conn:
             rows = conn.execute(
                 """
-                SELECT c.chunk_id, d.document_id, d.title, c.content, COALESCE(d.evidence_metadata::jsonb, '{}'::jsonb) AS metadata
+                SELECT c.chunk_id, d.document_id, d.title, c.content, d.chunking_version, COALESCE(d.evidence_metadata::jsonb, '{}'::jsonb) AS metadata
                 FROM document_chunks c JOIN documents d USING(document_id)
                 WHERE d.document_id = %s AND d.status = 'COMPLETED'
                 ORDER BY c.chunk_index
@@ -105,12 +106,13 @@ class CorpusRepository:
         if not snapshot or any(c.document_id != document_id for c in snapshot):
             raise ValueError("Invalid document snapshot")
         doc = conn.execute(
-            "SELECT status, title, COALESCE(evidence_metadata::jsonb, '{}'::jsonb) AS metadata "
+            "SELECT status, title, chunking_version, COALESCE(evidence_metadata::jsonb, '{}'::jsonb) AS metadata "
             "FROM documents WHERE document_id = %s FOR UPDATE", (document_id,)
         ).fetchone()
         if not doc or doc["status"] != "COMPLETED":
             raise StaleDocument("Document no longer complete")
-        if any(c.title != doc["title"] or c.metadata != doc["metadata"] for c in snapshot):
+        if any(c.title != doc["title"] or c.metadata != doc["metadata"]
+               or c.chunking_version != doc["chunking_version"] for c in snapshot):
             raise StaleDocument("Document metadata changed during indexing")
         current = conn.execute(
             "SELECT chunk_id, content FROM document_chunks WHERE document_id = %s ORDER BY chunk_index",

@@ -76,6 +76,46 @@ class FinguardApiApplicationTests {
     DocumentCreateRequest request() throws Exception {
         return new com.fasterxml.jackson.databind.ObjectMapper().readValue("{\"title\":\"Guide\",\"source\":\"Official\"}", DocumentCreateRequest.class);
     }
+    @Autowired com.finguard.document.service.DocumentTextExtractor extractor;
+    @Autowired com.finguard.document.service.ContextChunker contextChunker;
+
+    @Test void uploadProcessReadSearchAndReprocessUseVersionedOverlappingChunks() throws Exception {
+        String text = "금융 피해 대응 안내입니다. 조건을 먼저 확인하세요.\n\n".repeat(100);
+        var file = new MockMultipartFile("file", "guide.txt", "text/plain", text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        org.springframework.security.test.context.TestSecurityContextHolder.clearContext();
+        mvc.perform(multipart("/api/admin/documents").file(file).param("title","Guide").param("source","synthetic"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(multipart("/api/admin/documents").file(file).param("title","Guide").param("source","synthetic")
+                .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("regular").roles("USER")))
+                .andExpect(status().isForbidden());
+        var auth = org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(admin.getEmail()).roles("ADMIN");
+        String response = mvc.perform(multipart("/api/admin/documents").file(file).param("title","Guide").param("source","synthetic").with(auth))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        long id = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response).path("data").path("documentId").asLong();
+        var work = jobs.claim().orElseThrow();
+        jobs.complete(work, extractor.extract(work.filePath()));
+        var expected = contextChunker.split(text).stream().map(com.finguard.document.service.ContextChunker.Span::content).toList();
+        var actual = jdbc.queryForList("SELECT content FROM document_chunks WHERE document_id=? ORDER BY chunk_index", String.class, id);
+        assertThat(actual).containsExactlyElementsOf(expected);
+        assertThat(actual.size()).isGreaterThan(1);
+        mvc.perform(get("/api/admin/documents/"+id).with(auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chunkCount").value(expected.size()))
+                .andExpect(jsonPath("$.data.chunkingVersion").value(contextChunker.version()));
+        mvc.perform(get("/api/admin/documents/chunks/search").param("keyword","조건").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isNotEmpty());
+        var oldIds = jdbc.queryForList("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id);
+        addVector(oldIds.getFirst(), "model-a");
+        mvc.perform(post("/api/admin/documents/"+id+"/processing-jobs").with(auth)).andExpect(status().isAccepted());
+        var retry = jobs.claim().orElseThrow();
+        jobs.complete(retry, extractor.extract(retry.filePath()));
+        var newIds = jdbc.queryForList("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id);
+        assertThat(newIds).hasSize(expected.size()).doesNotContainAnyElementsOf(oldIds);
+        assertThat(jdbc.queryForList("SELECT content FROM document_chunks WHERE document_id=? ORDER BY chunk_index", String.class, id))
+                .containsExactlyElementsOf(expected);
+        mvc.perform(get("/api/admin/documents/"+id+"/index-status").param("model","model-a").with(auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("NOT_INDEXED"));
+    }
+
     @Test void migrationAndDocumentRetryAreDurableAndDoNotDuplicateChunks() throws Exception {
         var upload = documents.createDocument(new MockMultipartFile("file", "guide.txt", "text/plain", "official guide".getBytes()), request(), "127.0.0.1");
         var work = jobs.claim().orElseThrow();
