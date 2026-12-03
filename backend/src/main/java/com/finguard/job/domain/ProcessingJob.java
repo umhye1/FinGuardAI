@@ -16,6 +16,7 @@ public class ProcessingJob {
     @Column(nullable = false) private Long ownerId;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Status status;
     @Column(nullable = false) private int attempts;
+    @Column(name = "restore_completed", nullable = false) private boolean restoreCompleted;
     private String errorCode;
     private UUID leaseToken;
     private Instant leaseUntil;
@@ -23,7 +24,11 @@ public class ProcessingJob {
     @Column(nullable = false) private Instant updatedAt;
 
     public ProcessingJob(Long documentId, Long ownerId) {
+        this(documentId, ownerId, false);
+    }
+    public ProcessingJob(Long documentId, Long ownerId, boolean restoreCompleted) {
         this.jobId = UUID.randomUUID(); this.documentId = documentId; this.ownerId = ownerId;
+        this.restoreCompleted = restoreCompleted;
         this.status = Status.PENDING; this.createdAt = Instant.now(); this.updatedAt = createdAt;
     }
     public UUID claim(Instant now, long leaseSeconds) {
