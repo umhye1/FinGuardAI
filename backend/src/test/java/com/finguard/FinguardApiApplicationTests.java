@@ -263,7 +263,8 @@ class FinguardApiApplicationTests {
         long oldChunk = jdbc.queryForObject("SELECT chunk_id FROM document_chunks WHERE document_id=?", Long.class, id);
         addVector(oldChunk, "model-a");
         documents.retry(id);
-        assertThat(documentRepository.findById(id).orElseThrow().getStatus()).isEqualTo(com.finguard.document.domain.DocumentStatus.COMPLETED);
+        assertThat(documentRepository.findById(id).orElseThrow().getStatus()).isEqualTo(com.finguard.document.domain.DocumentStatus.PROCESSING);
+        assertThat(indexStatus.get(id, "model-a").status().name()).isEqualTo("TEXT_NOT_READY");
         var retry = jobs.claim().orElseThrow();
         assertThatThrownBy(() -> jobs.complete(retry, "x".repeat(1_500_000)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage("CHUNK_LIMIT_EXCEEDED");

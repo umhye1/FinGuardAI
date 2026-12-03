@@ -28,9 +28,9 @@ public class DocumentJobService {
         if (jobs.existsByDocumentIdAndStatusIn(documentId, List.of(ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING))) {
             throw new ConflictException("이미 처리 중인 문서입니다.");
         }
-        // Keep a completed generation available until its replacement succeeds.
-        if (document.getStatus() != DocumentStatus.COMPLETED) document.updateStatus(DocumentStatus.PROCESSING);
-        return jobs.save(new ProcessingJob(documentId, ownerId)).getJobId();
+        boolean restoreCompleted = document.getStatus() == DocumentStatus.COMPLETED;
+        document.updateStatus(DocumentStatus.PROCESSING);
+        return jobs.save(new ProcessingJob(documentId, ownerId, restoreCompleted)).getJobId();
     }
 
     @Transactional
@@ -66,6 +66,7 @@ public class DocumentJobService {
         ProcessingJob job = jobs.findLocked(work.jobId()).orElseThrow();
         if (!job.ownsLease(work.leaseToken())) return;
         job.fail(code);
-        if (doc.getStatus() != DocumentStatus.COMPLETED) doc.failProcessing();
+        if (job.isRestoreCompleted()) doc.completeProcessing(doc.getChunkCount());
+        else doc.failProcessing();
     }
 }
